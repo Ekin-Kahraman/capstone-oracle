@@ -45,14 +45,14 @@ function App() {
           </a>
           <nav>
             {pages.map((name) => {
-              if (name === 'Contract' && contractUrl) {
+              if (name === 'Contract') {
                 return (
                   <a
                     key={name}
-                    href={contractUrl}
+                    href={contractUrl ?? sepoliaExplorer}
                     target="_blank"
                     rel="noreferrer"
-                    title="Open contract on Sepolia Etherscan in a new tab"
+                    title={contractUrl ? 'View contract on Sepolia Etherscan' : 'Open Sepolia Etherscan'}
                   >
                     <span className="flex items-center gap-1">
                       Contract <ArrowUpRight size={14} />
@@ -222,6 +222,11 @@ function App() {
                 close={() => setStage(null)}
               >
                 <StageInfo data={data} index={stage} />
+                {stage === 4 && (
+                  <a className="link mt-5" href="#contract" onClick={() => setStage(null)}>
+                    View contract details and history
+                  </a>
+                )}
               </Modal>
             )}
           </>

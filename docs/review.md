@@ -55,8 +55,9 @@ root and compare the CI steps with the local checks.
 
 Use the monitor's chain ID and contract address to choose the destination.
 On Sepolia, click **Contract** and check that a new tab opens the exact
-address on Etherscan. On Anvil, check that the local address and history
-stay in the dashboard.
+address on Etherscan. On Anvil, the same tab should open the Sepolia explorer
+homepage. Check the local address and history through the **Smart contract**
+stage of the pipeline.
 
 ## Before merging
 

@@ -22,7 +22,7 @@ Open the local URL printed by Vite. The development server forwards `/api` to th
 
 The two lists have different identifiers. An event does not include a Kafka job ID, so the UI never claims an exact match between the two.
 
-On Sepolia, **Contract** opens the deployed address on Etherscan in a new tab. On Anvil, it shows the contract locally. The separate Sepolia explorer link opens the public testnet homepage.
+**Contract** opens Sepolia Etherscan in a new tab. On Sepolia it goes straight to the deployed address. On Anvil it opens the explorer homepage because the contract only exists locally. To see its address and history in the dashboard, select **Smart contract** in the pipeline, then **View contract details and history**.
 
 ## Offline behaviour
 
