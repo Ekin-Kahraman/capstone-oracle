@@ -15,14 +15,14 @@ Open the local URL printed by Vite. The development server forwards `/api` to th
 
 ## Try it
 
-1. Select **View record** on ETH/USD. The sample price stays fixed. Check the timestamp and update count to see when the contract changed.
-2. Open a **Request ID** to see when Kafka accepted the job and whether the worker processed it. You can explore existing requests without a password.
-3. To try a new request, select **Request price**, choose ETH/USD and enter the demo password. The monitor checks it on the server.
+1. Select a row in **Recent requests**. The diagram and timeline follow that request ID. The dashboard starts with the latest request.
+2. Select **Play walkthrough** to explore the five stages without a password. This highlights each component in turn. Only the monitor changes the recorded status.
+3. To try a new request, select **Request price**, choose ETH/USD and enter the demo password. Once the API accepts it, the dashboard follows the new ID automatically.
 4. Request ETH/USD again within 60 seconds. Compare **Requests** with **On-chain**. Redis can save a second transaction.
 
 The monitor shows up to 20 events from the latest 10 Sepolia blocks or 500 local blocks. When there are no recent events, **On-chain** shows the latest stored price and update count for each recorded pair.
 
-The two lists have different identifiers. An event does not include a Kafka job ID, so the UI never claims an exact match between the two.
+The Kafka timestamp and offset belong to the request. Redis and the contract report the current state of the pair. **New** means the contract update count increased since submission, even if the sample price stayed fixed. The event has no request ID, so another request for the same pair could have caused the write.
 
 **Contract** opens Sepolia Etherscan in a new tab. On Sepolia it goes straight to the deployed address. On Anvil it opens the explorer homepage because the contract only exists locally. To see its address and history in the dashboard, select **Smart contract** in the pipeline, then **View contract details and history**.
 
@@ -34,7 +34,7 @@ The browser saves its last successful public snapshot. If the monitor stops resp
 
 - [oracle.ts](src/oracle.ts) fetches data, handles reconnection and submits a single request.
 - [main.tsx](src/main.tsx) displays feeds and the contract.
-- [Pipeline.tsx](src/Pipeline.tsx) explains the five stages.
+- [Pipeline.tsx](src/Pipeline.tsx) shows the selected request and plays the guided walkthrough.
 - [Activity.tsx](src/Activity.tsx) shows job offsets and transaction hashes.
 - [Modal.tsx](src/Modal.tsx) handles the password form.
 - [Records.tsx](src/Records.tsx) displays price records and request progress.

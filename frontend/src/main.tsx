@@ -17,15 +17,16 @@ import { Activity, Identifier } from './Activity'
 import { Pipeline, StageInfo, stages } from './Pipeline'
 import { Coin } from './graphics'
 import { Modal, RequestForm } from './Modal'
-import { PriceRecord, RequestDetails } from './Records'
+import { PriceRecord, RequestTracker } from './Records'
 import {
   age,
   dollars,
+  requestProgress,
   sepoliaExplorer,
   stamp,
   updateCount,
   useOracle,
-  type Job,
+  type TrackedRequest,
   type Snapshot,
 } from './oracle'
 
@@ -39,12 +40,14 @@ function App() {
   const [stage, setStage] = useState<number | null>(null)
   const [selected, setSelected] = useState('')
   const [recordPair, setRecordPair] = useState('')
-  const [request, setRequest] = useState<Pick<Job, 'id' | 'pair'> | null>(null)
+  const [request, setRequest] = useState<TrackedRequest | null>(null)
   const [info, setInfo] = useState(false)
   const { data, status, loading, reload } = useOracle()
   const online = status === 'live'
   const enabled = online && !!data?.writable
   const record = data?.prices.find((price) => price.pair === recordPair)
+  const current = request ?? data?.queue.jobs[0]
+  const progress = data && current ? requestProgress(data, current) : null
   const contractUrl =
     data?.chainId === 11155111 ? sepoliaExplorer + '/address/' + data.contract : undefined
 
@@ -56,6 +59,23 @@ function App() {
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
+
+  function follow(job: TrackedRequest) {
+    setSelected('')
+    setTransactions(false)
+    setRequest(job)
+    if (page !== 'Overview') location.hash = 'overview'
+  }
+
+  useEffect(() => {
+    if (page !== 'Overview' || !request) return
+    const pipeline = document.getElementById('pipeline')
+    if (!pipeline) return
+    pipeline.focus({ preventScroll: true })
+    if (pipeline.getBoundingClientRect().top < 0 || request.beforeCount !== undefined) {
+      pipeline.scrollIntoView({ block: 'start' })
+    }
+  }, [page, request])
 
   return (
     <>
@@ -220,7 +240,13 @@ function App() {
                     </article>
                   ))}
                 </section>
-                <Pipeline data={data} online={online} onOpen={setStage} />
+                <Pipeline
+                  key={current?.id}
+                  data={data}
+                  progress={progress}
+                  online={online}
+                  onOpen={setStage}
+                />
               </>
             )}
             {page === 'Contract' ? (
@@ -231,29 +257,24 @@ function App() {
                 data={data}
                 compact={page === 'Overview'}
                 transactions={transactions}
-                onRequest={setRequest}
+                onRequest={follow}
                 onRecord={setRecordPair}
                 onChange={setTransactions}
                 onAll={() => {
                   location.hash = 'activity'
                 }}
-              />
+              >
+                <RequestTracker
+                  data={data}
+                  progress={progress}
+                  onSelect={follow}
+                  onRecord={setRecordPair}
+                />
+              </Activity>
             )}
             {record && (
               <Modal title="Price record" close={() => setRecordPair('')}>
                 <PriceRecord data={data} price={record} contractUrl={contractUrl} />
-              </Modal>
-            )}
-            {request && (
-              <Modal title="Request details" close={() => setRequest(null)}>
-                <RequestDetails
-                  data={data}
-                  request={request}
-                  onRecord={() => {
-                    setRequest(null)
-                    setRecordPair(request.pair)
-                  }}
-                />
               </Modal>
             )}
             {selected && (
@@ -263,10 +284,7 @@ function App() {
                   selected={selected}
                   enabled={enabled}
                   reload={reload}
-                  onAccepted={(job) => {
-                    setSelected('')
-                    setRequest(job)
-                  }}
+                  onAccepted={follow}
                 />
               </Modal>
             )}

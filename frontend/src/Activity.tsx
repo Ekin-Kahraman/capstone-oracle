@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowRight, ArrowUpRight, Check, Copy, Search } from 'lucide-react'
 import { Coin } from './graphics'
 import {
@@ -65,9 +65,19 @@ interface Props {
   onAll?: () => void
   onRequest?: (job: Job) => void
   onRecord: (pair: string) => void
+  children?: ReactNode
 }
 
-export function Activity({ data, compact, transactions, onChange, onAll, onRequest, onRecord }: Props) {
+export function Activity({
+  data,
+  compact,
+  transactions,
+  onChange,
+  onAll,
+  onRequest,
+  onRecord,
+  children,
+}: Props) {
   const [search, setSearch] = useState('')
   const showRecords = transactions && !data.events.length
   const chainRows = showRecords ? latestRecords(data.prices) : data.events
@@ -128,78 +138,84 @@ export function Activity({ data, compact, transactions, onChange, onAll, onReque
           </label>
         )}
       </div>
-      <div className="overflow-x-auto">
-        <table>
-          <thead>
-            <tr>
-              <th>Asset pair</th>
-              <th>{showRecords ? 'Updates' : transactions ? 'Transaction' : 'Request ID'}</th>
-              <th>{transactions ? 'Price' : 'Kafka offset'}</th>
-              <th>Status</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((item) => {
-              const job = 'id' in item
-              const done = !job || processed(item, data.queue)
-              return (
-                <tr key={job ? item.id : 'tx' in item ? item.tx : item.pair}>
-                  <td>
-                    <button
-                      className="pair-link flex items-center gap-2.5 font-semibold"
-                      aria-label={'View ' + item.pair + ' price record'}
-                      onClick={() => onRecord(item.pair)}
-                    >
-                      <Coin pair={item.pair} small />
-                      {item.pair}
-                    </button>
-                  </td>
-                  <td>
-                    {job ? (
-                      <Identifier value={item.id} onOpen={() => onRequest?.(item)} />
-                    ) : 'tx' in item ? (
-                      <Identifier
-                        value={item.tx}
-                        link={data.chainId === 11155111 ? sepoliaExplorer + '/tx/' + item.tx : undefined}
-                      />
-                    ) : (
-                      <button className="link" onClick={() => onRecord(item.pair)}>
-                        {item.count} {item.count === 1 ? 'update' : 'updates'} <ArrowRight size={14} />
+      {compact && !transactions ? (
+        children
+      ) : (
+        <div className="overflow-x-auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Asset pair</th>
+                <th>{showRecords ? 'Updates' : transactions ? 'Transaction' : 'Request ID'}</th>
+                <th>{transactions ? 'Price' : 'Kafka offset'}</th>
+                <th>Status</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((item) => {
+                const job = 'id' in item
+                const done = !job || processed(item, data.queue)
+                return (
+                  <tr key={job ? item.id : 'tx' in item ? item.tx : item.pair}>
+                    <td>
+                      <button
+                        className="pair-link flex items-center gap-2.5 font-semibold"
+                        aria-label={'View ' + item.pair + ' price record'}
+                        onClick={() => onRecord(item.pair)}
+                      >
+                        <Coin pair={item.pair} small />
+                        {item.pair}
                       </button>
-                    )}
-                  </td>
-                  <td>
-                    {!job ? (
-                      dollars(item.value)
-                    ) : (
-                      <>
-                        <span className="offset-label">Offset </span>#{item.offset}
-                      </>
-                    )}
-                  </td>
-                  <td>
-                    <span className={'badge ' + (done ? 'ok' : 'waiting')}>
-                      <i />
-                      {showRecords ? 'Recorded' : !job ? 'Mined' : done ? 'Processed' : 'Queued'}
-                    </span>
-                  </td>
-                  <td>{stamp(item.timestamp)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        {!rows.length && (
-          <p className="empty">
-            {search
-              ? 'No matching activity.'
-              : transactions
-                ? 'No prices recorded on this contract yet.'
-                : 'No requests on the topic yet.'}
-          </p>
-        )}
-      </div>
+                    </td>
+                    <td>
+                      {job ? (
+                        <Identifier value={item.id} onOpen={() => onRequest?.(item)} />
+                      ) : 'tx' in item ? (
+                        <Identifier
+                          value={item.tx}
+                          link={
+                            data.chainId === 11155111 ? sepoliaExplorer + '/tx/' + item.tx : undefined
+                          }
+                        />
+                      ) : (
+                        <button className="link" onClick={() => onRecord(item.pair)}>
+                          {item.count} {item.count === 1 ? 'update' : 'updates'} <ArrowRight size={14} />
+                        </button>
+                      )}
+                    </td>
+                    <td>
+                      {!job ? (
+                        dollars(item.value)
+                      ) : (
+                        <>
+                          <span className="offset-label">Offset </span>#{item.offset}
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      <span className={'badge ' + (done ? 'ok' : 'waiting')}>
+                        <i />
+                        {showRecords ? 'Recorded' : !job ? 'Mined' : done ? 'Processed' : 'Queued'}
+                      </span>
+                    </td>
+                    <td>{stamp(item.timestamp)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {!rows.length && (
+            <p className="empty">
+              {search
+                ? 'No matching activity.'
+                : transactions
+                  ? 'No prices recorded on this contract yet.'
+                  : 'No requests on the topic yet.'}
+            </p>
+          )}
+        </div>
+      )}
       {note && <p className="footnote">{note}</p>}
     </section>
   )

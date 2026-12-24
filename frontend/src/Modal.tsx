@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, X } from 'lucide-react'
 import { Coin } from './graphics'
-import { requestPrice, type Job, type Snapshot } from './oracle'
+import { requestPrice, type TrackedRequest, type Snapshot } from './oracle'
 
 export function Modal({
   title,
@@ -51,7 +51,7 @@ export function RequestForm({
   selected: string
   enabled: boolean
   reload: () => void
-  onAccepted: (job: Pick<Job, 'id' | 'pair'>) => void
+  onAccepted: (job: TrackedRequest) => void
 }) {
   const [pair, setPair] = useState(selected)
   const [show, setShow] = useState(false)
@@ -67,7 +67,8 @@ export function RequestForm({
     try {
       const requestId = await requestPrice(pair, password)
       form.reset()
-      if (form.isConnected) onAccepted({ id: requestId, pair })
+      const beforeCount = data.prices.find((price) => price.pair === pair)?.count
+      if (form.isConnected) onAccepted({ id: requestId, pair, beforeCount })
       reload()
     } catch (err) {
       setError(
@@ -132,7 +133,7 @@ export function RequestForm({
       <button type="submit" className="primary mt-6 w-full" disabled={!enabled || pending}>
         {pending ? (
           <>
-            <LoaderCircle className="animate-spin" size={17} /> Submitting…
+            <LoaderCircle className="animate-spin" size={17} /> Sending to Go API…
           </>
         ) : (
           <>

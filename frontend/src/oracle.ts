@@ -50,6 +50,19 @@ export function processed(job: Job, queue: Snapshot['queue']) {
   return job.offset < queue.committed
 }
 
+export type TrackedRequest = Pick<Job, 'id' | 'pair'> & { beforeCount?: number }
+
+// The queue identifies a request. Redis and the contract only identify a pair.
+export function requestProgress(data: Snapshot, request: TrackedRequest) {
+  const job = data.queue.jobs.find((item) => item.id === request.id)
+  const price = data.prices.find((item) => item.pair === request.pair)
+  const done = !!job && processed(job, data.queue)
+  const newRecord = !!price && request.beforeCount !== undefined && price.count > request.beforeCount
+  return { request, job, done, price, newRecord }
+}
+
+export type Progress = ReturnType<typeof requestProgress>
+
 // The monitor only returns recent events. Older prices still exist in contract storage.
 export function latestRecords(prices: Price[]) {
   return prices.filter((price) => price.count > 0).sort((a, b) => b.timestamp - a.timestamp)

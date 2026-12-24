@@ -1,14 +1,16 @@
-import { ArrowRight, ArrowUpRight, Check, Clock3 } from 'lucide-react'
+import { ChevronRight, ArrowUpRight, Check, Clock3 } from 'lucide-react'
 import { Identifier } from './Activity'
 import { Coin } from './graphics'
 import {
   dollars,
   processed,
   sepoliaExplorer,
+  shortId,
   stamp,
   updateCount,
   type Job,
   type Price,
+  type Progress,
   type Snapshot,
 } from './oracle'
 
@@ -85,61 +87,112 @@ export function PriceRecord({
   )
 }
 
-export function RequestDetails({
+export function RequestTracker({
   data,
-  request,
+  progress,
+  onSelect,
   onRecord,
 }: {
   data: Snapshot
-  request: Pick<Job, 'id' | 'pair'>
-  onRecord: () => void
+  progress: Progress | null
+  onSelect: (job: Job) => void
+  onRecord: (pair: string) => void
 }) {
-  const job = data.queue.jobs.find((item) => item.id === request.id)
-  const done = job && processed(job, data.queue)
+  if (!progress) return <p className="empty">No requests yet. A new request will appear here.</p>
+  const { request, job, done, price, newRecord } = progress
   return (
-    <>
-      <div className="record-summary">
-        <Coin pair={request.pair} />
+    <div className="tracker">
+      <section className="job-list">
+        <h3>Recent requests</h3>
         <div>
-          <h3>{request.pair}</h3>
+          {data.queue.jobs.map((item) => {
+            const finished = processed(item, data.queue)
+            return (
+              <button
+                key={item.id}
+                aria-label={'View request ' + item.id}
+                aria-pressed={request.id === item.id}
+                onClick={() => onSelect(item)}
+              >
+                <Coin pair={item.pair} small />
+                <span>
+                  <b>{item.pair}</b>
+                  <small>{shortId(item.id)}</small>
+                </span>
+                <span>
+                  <span className={'badge ' + (finished ? 'ok' : 'waiting')}>
+                    <i /> {finished ? 'Processed' : 'Queued'}
+                  </span>
+                  <small title={stamp(item.timestamp)}>
+                    {new Date(item.timestamp * 1000).toLocaleTimeString('en-GB')}
+                  </small>
+                </span>
+                <ChevronRight size={16} />
+              </button>
+            )
+          })}
+          {!data.queue.jobs.length && <p>Waiting for the first queue update.</p>}
+        </div>
+      </section>
+      <section className="job-detail" aria-label="Request details">
+        <div className="detail-title">
+          <h3>{request.pair} request</h3>
           <Identifier value={request.id} full />
         </div>
-      </div>
-      <ol className="progress" aria-live="polite">
-        <li>
-          <Check size={16} />
-          <h3>Accepted by Kafka</h3>
-          <p>
-            {job
-              ? stamp(job.timestamp) + ' · Offset #' + job.offset
-              : 'Request ID issued by the Go API.'}
-          </p>
-        </li>
-        <li>
-          {done ? <Check size={16} /> : <Clock3 size={16} className="waiting" />}
-          <h3>
-            {!job
-              ? 'Checking worker status'
-              : done
+        <ol className="progress" aria-live="polite">
+          <li>
+            <Check size={16} />
+            <h4>Accepted by the Go API</h4>
+            <p>The API validated {request.pair} and returned a request ID.</p>
+          </li>
+          <li>
+            <Check size={16} />
+            <h4>Queued in Kafka {job && <time>{stamp(job.timestamp)}</time>}</h4>
+            <p>
+              {job
+                ? 'Recorded on ' + data.queue.topic + ' at offset #' + job.offset + '.'
+                : 'The monitor has no offset for this ID in the latest 20 jobs.'}
+            </p>
+          </li>
+          <li>
+            {done ? <Check size={16} /> : <Clock3 size={16} className="waiting" />}
+            <h4>
+              {done
                 ? 'Processed by the worker'
-                : 'Waiting for the worker'}
-          </h3>
-          <p>
-            {!job
-              ? 'This ID is outside the latest 20 jobs. New requests can take a few seconds to appear.'
-              : done
-                ? 'Kafka shows the worker finished this job. A recent price in Redis can save a second write.'
-                : 'The status updates when the worker commits this job in Kafka.'}
-          </p>
-        </li>
-      </ol>
-      <p>
-        This ID tracks the request. The contract records prices without request IDs, so you can check the
-        latest price separately.
-      </p>
-      <button className="primary w-full mt-5" onClick={onRecord}>
-        View {request.pair} record <ArrowRight size={16} />
-      </button>
-    </>
+                : job
+                  ? 'Waiting for the worker'
+                  : 'Checking worker status'}
+            </h4>
+            <p>
+              {done
+                ? 'The worker committed the job. A cached price can skip a new transaction.'
+                : 'The dashboard checks Kafka for the next update automatically.'}
+            </p>
+          </li>
+        </ol>
+        {price && (
+          <button className="pair-state" onClick={() => onRecord(price.pair)}>
+            <span>
+              <b>
+                {newRecord ? 'New ' : 'Latest '}
+                {price.pair} record
+              </b>
+              <small>{price.count ? stamp(price.timestamp) : 'Awaiting the first write'}</small>
+            </span>
+            <span>
+              <b>{price.count ? dollars(price.value) : '—'}</b>
+              <small>
+                {newRecord && request.beforeCount + ' → '}
+                {updateCount(price.count)}
+              </small>
+            </span>
+            <ChevronRight size={16} />
+          </button>
+        )}
+        <p className="pair-note">
+          Redis and contract data apply to the pair. Neither stores the request ID.
+        </p>
+      </section>
+    </div>
   )
 }
