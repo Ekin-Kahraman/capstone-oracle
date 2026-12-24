@@ -1,8 +1,14 @@
-# Ethereum price oracle
+# Capstone Oracle
 
 A Go service takes a request for an asset pair and submits a simulated price
 to a Solidity contract on Anvil, a local Ethereum network. The caller chooses
 the pair. The worker supplies the price.
+
+The dashboard shows the latest contract prices, Kafka requests, Redis expiry
+times and mined transactions. Anyone can browse. Submitting through the
+dashboard requires the demo password. No browser wallet is needed.
+
+![Capstone Oracle showing three prices, the request pipeline and two recent ETH/USD requests](docs/capstone-oracle.png)
 
 ## How a request works
 
@@ -41,6 +47,34 @@ The script starts Anvil, Redis and Kafka, deploys a fresh contract, writes its
 address to `worker/.env` and starts the worker. Leave this terminal open for logs.
 Use the default local test account. Keep personal wallet keys out of this demo.
 
+### Open the dashboard
+
+With the stack running, start the [monitor](monitor/README.md) from the project
+root in a second terminal. It starts in read-only mode unless you set
+`DEMO_PASSWORD` in its environment or in the ignored `monitor/.env.local` file.
+
+```bash
+./monitor/run-local.sh
+```
+
+In a third terminal, start the [dashboard](frontend/README.md) with Node.js 24.
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite. Click a pipeline stage to see what it does.
+When ETH/USD is uncached, request it twice within 60 seconds. Compare
+**Requests** with **On-chain**. Two jobs should produce one new transaction.
+The browser keeps the last public snapshot if the monitor goes offline.
+
+### Use the local API directly
+
+Keep this development endpoint on your own machine. The
+[hosting setup](hosting/README.md) exposes only the monitor.
+
 In another terminal, request a price. The available pairs are `ETH/USD`,
 `BTC/USD` and `SOL/USD`.
 
@@ -75,12 +109,18 @@ unavailable. Use the Go version in [worker/go.mod](worker/go.mod).
 ```bash
 (cd contracts && forge test -vv)
 (cd worker && go vet ./... && go test -v ./...)
+(cd monitor && go vet ./... && go test -race ./...)
+(cd frontend && npm ci && npm test && npm run build)
 ```
 
 [CI](.github/workflows/ci.yml) runs on pull requests and pushes to `main`.
 It runs the [Foundry tests](https://getfoundry.sh/forge/testing), reports coverage,
 checks the Go module and runs the Go tests with Redis. Both jobs must pass before
 the Docker image builds.
+
+[Dashboard CI](.github/workflows/dashboard.yml) checks the monitor, frontend
+and combined Docker image. See the [review guide](docs/review.md) for the
+branch order, preview checks and review process.
 
 ## Design trade-offs
 
