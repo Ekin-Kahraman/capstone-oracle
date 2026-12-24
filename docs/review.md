@@ -1,8 +1,8 @@
 # Reviewing Capstone Oracle
 
 Each branch starts from the one above it. The first comparison starts at
-`main`, which holds the original working project. Use the following summaries
-for separate draft pull requests once publication is approved.
+`main`, which holds the original working project. The `demo` branch shows the
+complete application while the changes below are reviewed individually.
 
 ## 1. Show pipeline state and protect submissions
 
@@ -48,6 +48,15 @@ Add monitor tests, frontend tests, a production build and a Docker build to
 the existing checks. Include a [pull request template](../.github/pull_request_template.md)
 and a [local demo guide](../README.md). Run `actionlint` from the repository
 root and compare the CI steps with the local checks.
+
+## 5. Open the Sepolia contract on Etherscan
+
+`feat/contract-etherscan` into `ci/review-workflow`
+
+Use the monitor's chain ID and contract address to choose the destination.
+On Sepolia, click **Contract** and check that a new tab opens the exact
+address on Etherscan. On Anvil, check that the local address and history
+stay in the dashboard.
 
 ## Before merging
 

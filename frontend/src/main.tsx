@@ -10,6 +10,7 @@ import { Modal, RequestForm } from './Modal'
 import { age, dollars, stamp, useOracle, type Snapshot } from './oracle'
 
 const pages = ['Overview', 'Activity', 'Contract']
+const sepoliaExplorer = 'https://sepolia.etherscan.io'
 const pageFromHash = () =>
   pages.find((name) => name.toLowerCase() === location.hash.slice(1)) ?? pages[0]
 
@@ -22,6 +23,8 @@ function App() {
   const { data, status, loading, reload } = useOracle()
   const online = status === 'live'
   const enabled = online && !!data?.writable
+  const contractUrl =
+    data?.chainId === 11155111 ? sepoliaExplorer + '/address/' + data.contract : undefined
 
   useEffect(() => {
     function navigate() {
@@ -41,15 +44,32 @@ function App() {
             Capstone Oracle
           </a>
           <nav>
-            {pages.map((name) => (
-              <a
-                key={name}
-                href={'#' + name.toLowerCase()}
-                aria-current={page === name ? 'page' : undefined}
-              >
-                {name}
-              </a>
-            ))}
+            {pages.map((name) => {
+              if (name === 'Contract' && contractUrl) {
+                return (
+                  <a
+                    key={name}
+                    href={contractUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open contract on Sepolia Etherscan in a new tab"
+                  >
+                    <span className="flex items-center gap-1">
+                      Contract <ArrowUpRight size={14} />
+                    </span>
+                  </a>
+                )
+              }
+              return (
+                <a
+                  key={name}
+                  href={'#' + name.toLowerCase()}
+                  aria-current={page === name ? 'page' : undefined}
+                >
+                  {name}
+                </a>
+              )
+            })}
           </nav>
           <div className="system">
             <span className="network">
@@ -172,7 +192,7 @@ function App() {
               </>
             )}
             {page === 'Contract' ? (
-              <Contract data={data} />
+              <Contract data={data} contractUrl={contractUrl} />
             ) : (
               <Activity
                 key={page}
@@ -223,7 +243,7 @@ function App() {
   )
 }
 
-function Contract({ data }: { data: Snapshot }) {
+function Contract({ data, contractUrl }: { data: Snapshot; contractUrl?: string }) {
   return (
     <>
       <section className="panel contract">
@@ -235,14 +255,7 @@ function Contract({ data }: { data: Snapshot }) {
           <div>
             <dt>Address</dt>
             <dd>
-              <Identifier
-                value={data.contract}
-                link={
-                  data.chainId === 11155111
-                    ? 'https://sepolia.etherscan.io/address/' + data.contract
-                    : undefined
-                }
-              />
+              <Identifier value={data.contract} link={contractUrl} />
             </dd>
           </div>
           <div>
@@ -258,6 +271,14 @@ function Contract({ data }: { data: Snapshot }) {
             <dd>{data.prices.reduce((total, p) => total + p.count, 0)}</dd>
           </div>
         </dl>
+        {data.chainId === 31337 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            This contract runs locally on Anvil. Etherscan only shows public networks.
+            <a className="link" href={sepoliaExplorer} target="_blank" rel="noreferrer">
+              Explore Sepolia on Etherscan <ArrowUpRight size={15} />
+            </a>
+          </div>
+        )}
       </section>
       <Activity data={data} transactions />
     </>

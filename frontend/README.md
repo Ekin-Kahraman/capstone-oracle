@@ -22,6 +22,8 @@ Open the local URL printed by Vite. The development server forwards `/api` to th
 
 The two lists have different identifiers. An event does not include a Kafka job ID, so the UI never claims an exact match between the two.
 
+On Sepolia, **Contract** opens the deployed address on Etherscan in a new tab. On Anvil, it shows the contract locally. The separate Sepolia explorer link opens the public testnet homepage.
+
 ## Offline behaviour
 
 The browser saves its last successful public snapshot. If the monitor stops responding, the dashboard disables requests, shows the time of that snapshot and automatically retries. On a first visit without saved data it shows a waiting message. The password is never saved by the app.
