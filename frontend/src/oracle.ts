@@ -39,6 +39,22 @@ export interface Snapshot {
   }
 }
 
+export const sepoliaExplorer = 'https://sepolia.etherscan.io'
+
+export function updateCount(count: number) {
+  return count.toLocaleString('en-GB') + (count === 1 ? ' on-chain update' : ' on-chain updates')
+}
+
+// Kafka stores the next offset to consume, so the job at that offset is still queued.
+export function processed(job: Job, queue: Snapshot['queue']) {
+  return job.offset < queue.committed
+}
+
+// The monitor only returns recent events. Older prices still exist in contract storage.
+export function latestRecords(prices: Price[]) {
+  return prices.filter((price) => price.count > 0).sort((a, b) => b.timestamp - a.timestamp)
+}
+
 const cacheKey = 'capstone-oracle.snapshot.v1'
 function lastReading(): Snapshot | null {
   try {

@@ -1,16 +1,35 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowUpRight, Clock3, Database, Info, Network, Plus, RefreshCw, WifiOff } from 'lucide-react'
+import {
+  ArrowUpRight,
+  ChevronRight,
+  Clock3,
+  Database,
+  Info,
+  Network,
+  Plus,
+  RefreshCw,
+  WifiOff,
+} from 'lucide-react'
 import '@fontsource-variable/inter'
 import './style.css'
 import { Activity, Identifier } from './Activity'
 import { Pipeline, StageInfo, stages } from './Pipeline'
 import { Coin } from './graphics'
 import { Modal, RequestForm } from './Modal'
-import { age, dollars, stamp, useOracle, type Snapshot } from './oracle'
+import { PriceRecord, RequestDetails } from './Records'
+import {
+  age,
+  dollars,
+  sepoliaExplorer,
+  stamp,
+  updateCount,
+  useOracle,
+  type Job,
+  type Snapshot,
+} from './oracle'
 
 const pages = ['Overview', 'Activity', 'Contract']
-const sepoliaExplorer = 'https://sepolia.etherscan.io'
 const pageFromHash = () =>
   pages.find((name) => name.toLowerCase() === location.hash.slice(1)) ?? pages[0]
 
@@ -19,10 +38,13 @@ function App() {
   const [transactions, setTransactions] = useState(false)
   const [stage, setStage] = useState<number | null>(null)
   const [selected, setSelected] = useState('')
+  const [recordPair, setRecordPair] = useState('')
+  const [request, setRequest] = useState<Pick<Job, 'id' | 'pair'> | null>(null)
   const [info, setInfo] = useState(false)
   const { data, status, loading, reload } = useOracle()
   const online = status === 'live'
   const enabled = online && !!data?.writable
+  const record = data?.prices.find((price) => price.pair === recordPair)
   const contractUrl =
     data?.chainId === 11155111 ? sepoliaExplorer + '/address/' + data.contract : undefined
 
@@ -175,9 +197,19 @@ function App() {
                           title={'Request ' + p.pair}
                           onClick={() => setSelected(p.pair)}
                         >
-                          <ArrowUpRight size={19} />
+                          <Plus size={18} />
                         </button>
                       </div>
+                      <button
+                        className="record-link"
+                        aria-label={'View ' + p.pair + ' record, ' + updateCount(p.count)}
+                        onClick={() => setRecordPair(p.pair)}
+                      >
+                        <span>{updateCount(p.count)}</span>
+                        <span className="flex items-center gap-1">
+                          View record <ChevronRight size={14} />
+                        </span>
+                      </button>
                       {p.cacheSeconds > 0 && (
                         <div
                           className="cache-meter"
@@ -192,18 +224,37 @@ function App() {
               </>
             )}
             {page === 'Contract' ? (
-              <Contract data={data} contractUrl={contractUrl} />
+              <Contract data={data} contractUrl={contractUrl} onRecord={setRecordPair} />
             ) : (
               <Activity
                 key={page}
                 data={data}
                 compact={page === 'Overview'}
                 transactions={transactions}
+                onRequest={setRequest}
+                onRecord={setRecordPair}
                 onChange={setTransactions}
                 onAll={() => {
                   location.hash = 'activity'
                 }}
               />
+            )}
+            {record && (
+              <Modal title="Price record" close={() => setRecordPair('')}>
+                <PriceRecord data={data} price={record} contractUrl={contractUrl} />
+              </Modal>
+            )}
+            {request && (
+              <Modal title="Request details" close={() => setRequest(null)}>
+                <RequestDetails
+                  data={data}
+                  request={request}
+                  onRecord={() => {
+                    setRequest(null)
+                    setRecordPair(request.pair)
+                  }}
+                />
+              </Modal>
             )}
             {selected && (
               <Modal title="Request price" close={() => setSelected('')}>
@@ -212,7 +263,10 @@ function App() {
                   selected={selected}
                   enabled={enabled}
                   reload={reload}
-                  close={() => setSelected('')}
+                  onAccepted={(job) => {
+                    setSelected('')
+                    setRequest(job)
+                  }}
                 />
               </Modal>
             )}
@@ -248,7 +302,15 @@ function App() {
   )
 }
 
-function Contract({ data, contractUrl }: { data: Snapshot; contractUrl?: string }) {
+function Contract({
+  data,
+  contractUrl,
+  onRecord,
+}: {
+  data: Snapshot
+  contractUrl?: string
+  onRecord: (pair: string) => void
+}) {
   return (
     <>
       <section className="panel contract">
@@ -285,7 +347,7 @@ function Contract({ data, contractUrl }: { data: Snapshot; contractUrl?: string 
           </div>
         )}
       </section>
-      <Activity data={data} transactions />
+      <Activity data={data} transactions onRecord={onRecord} />
     </>
   )
 }

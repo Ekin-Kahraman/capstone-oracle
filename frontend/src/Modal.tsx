@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowRight, CheckCircle2, Eye, EyeOff, LoaderCircle, LockKeyhole, X } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, X } from 'lucide-react'
 import { Coin } from './graphics'
-import { Identifier } from './Activity'
-import { requestPrice, type Snapshot } from './oracle'
+import { requestPrice, type Job, type Snapshot } from './oracle'
 
 export function Modal({
   title,
@@ -46,20 +45,18 @@ export function RequestForm({
   selected,
   enabled,
   reload,
-  close,
+  onAccepted,
 }: {
   data: Snapshot
   selected: string
   enabled: boolean
   reload: () => void
-  close: () => void
+  onAccepted: (job: Pick<Job, 'id' | 'pair'>) => void
 }) {
   const [pair, setPair] = useState(selected)
   const [show, setShow] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [id, setId] = useState('')
-  const job = data.queue.jobs.find((j) => j.id === id)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!enabled || pending) return
@@ -70,7 +67,7 @@ export function RequestForm({
     try {
       const requestId = await requestPrice(pair, password)
       form.reset()
-      setId(requestId)
+      if (form.isConnected) onAccepted({ id: requestId, pair })
       reload()
     } catch (err) {
       setError(
@@ -82,33 +79,13 @@ export function RequestForm({
       setPending(false)
     }
   }
-  if (id)
-    return (
-      <div className="receipt" aria-live="polite">
-        <CheckCircle2 size={36} />
-        <h3>
-          {job && job.offset < data.queue.committed
-            ? 'Worker processed ' + pair
-            : 'Request accepted for ' + pair}
-        </h3>
-        <Identifier value={id} />
-        <p>
-          {job
-            ? 'Kafka offset #' + job.offset + '. '
-            : 'Waiting for Kafka to appear in the latest snapshot. '}
-          If the price was cached, this request can finish without a new transaction.
-        </p>
-        <button className="primary w-full" onClick={close}>
-          Done
-        </button>
-      </div>
-    )
   return (
     <form onSubmit={submit}>
       <p>
-        Request a simulated price through the live pipeline. The worker signs the transaction for you.
+        The worker uses a fixed sample price. A new write changes the timestamp and update count. A
+        cached price can skip the write for 60 seconds.
       </p>
-      <fieldset className="mt-6">
+      <fieldset className="mt-6" disabled={pending}>
         <legend>Asset pair</legend>
         <div className="choices">
           {data.prices.map((p) => (

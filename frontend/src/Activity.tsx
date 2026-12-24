@@ -1,9 +1,28 @@
 import { useState } from 'react'
 import { ArrowRight, ArrowUpRight, Check, Copy, Search } from 'lucide-react'
 import { Coin } from './graphics'
-import { dollars, shortId, stamp, type Snapshot } from './oracle'
+import {
+  dollars,
+  latestRecords,
+  processed,
+  sepoliaExplorer,
+  shortId,
+  stamp,
+  type Job,
+  type Snapshot,
+} from './oracle'
 
-export function Identifier({ value, link }: { value: string; link?: string }) {
+export function Identifier({
+  value,
+  link,
+  full,
+  onOpen,
+}: {
+  value: string
+  link?: string
+  full?: boolean
+  onOpen?: () => void
+}) {
   const [copied, setCopied] = useState(false)
   async function copy() {
     try {
@@ -20,8 +39,12 @@ export function Identifier({ value, link }: { value: string; link?: string }) {
         <a href={link} target="_blank" rel="noreferrer">
           {shortId(value)} <ArrowUpRight size={15} />
         </a>
+      ) : onOpen ? (
+        <button className="open-id" aria-label={'View request ' + value} onClick={onOpen}>
+          {shortId(value)}
+        </button>
       ) : (
-        <span title={value}>{shortId(value)}</span>
+        <span title={value}>{full ? value : shortId(value)}</span>
       )}
       <button
         onClick={copy}
@@ -40,27 +63,50 @@ interface Props {
   transactions: boolean
   onChange?: (value: boolean) => void
   onAll?: () => void
+  onRequest?: (job: Job) => void
+  onRecord: (pair: string) => void
 }
 
-export function Activity({ data, compact, transactions, onChange, onAll }: Props) {
+export function Activity({ data, compact, transactions, onChange, onAll, onRequest, onRecord }: Props) {
   const [search, setSearch] = useState('')
-  const list = transactions ? data.events : data.queue.jobs
-  const filtered = list.filter((item) =>
-    (item.pair + ' ' + ('tx' in item ? item.tx : item.id))
-      .toLowerCase()
-      .includes(search.trim().toLowerCase()),
-  )
+  const showRecords = transactions && !data.events.length
+  const chainRows = showRecords ? latestRecords(data.prices) : data.events
+  const list = transactions ? chainRows : data.queue.jobs
+  const query = search.trim().toLowerCase()
+  const filtered = list.filter((item) => {
+    if (item.pair.toLowerCase().includes(query)) return true
+    if ('id' in item) return item.id.toLowerCase().includes(query)
+    if ('tx' in item) return item.tx.toLowerCase().includes(query)
+    return false
+  })
   const rows = compact ? filtered.slice(0, 5) : filtered
+  const blocks = data.chainId === 31337 ? 500 : 10
+
+  function changeTab(onChain: boolean) {
+    if (onChain !== transactions) setSearch('')
+    onChange?.(onChain)
+  }
+
+  function footnote() {
+    if (showRecords && list.length > 0) {
+      return `No new events in the last ${blocks} blocks. Showing the latest contract record for each pair.`
+    }
+    if (compact) return ''
+    if (transactions) return `Up to 20 PriceSubmitted events from the latest ${blocks} blocks.`
+    return 'Latest 20 jobs. Processed means the worker committed the Kafka offset. A cache hit can complete a job without a new transaction.'
+  }
+
+  const note = footnote()
   return (
     <section className="panel activity">
       <div className="table-tools">
         <h2>{compact ? 'Recent activity' : onChange ? 'Activity log' : 'Price submissions'}</h2>
         {onChange && (
           <div className="tabs">
-            <button aria-pressed={!transactions} onClick={() => onChange(false)}>
+            <button aria-pressed={!transactions} onClick={() => changeTab(false)}>
               Requests
             </button>
-            <button aria-pressed={transactions} onClick={() => onChange(true)}>
+            <button aria-pressed={transactions} onClick={() => changeTab(true)}>
               On-chain
             </button>
           </div>
@@ -75,7 +121,7 @@ export function Activity({ data, compact, transactions, onChange, onAll }: Props
             <input
               type="search"
               aria-label="Filter activity"
-              placeholder="Search pair or ID"
+              placeholder={showRecords ? 'Search pair' : 'Search pair or ID'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -87,7 +133,7 @@ export function Activity({ data, compact, transactions, onChange, onAll }: Props
           <thead>
             <tr>
               <th>Asset pair</th>
-              <th>{transactions ? 'Transaction' : 'Request ID'}</th>
+              <th>{showRecords ? 'Updates' : transactions ? 'Transaction' : 'Request ID'}</th>
               <th>{transactions ? 'Price' : 'Kafka offset'}</th>
               <th>Status</th>
               <th>Time</th>
@@ -95,26 +141,36 @@ export function Activity({ data, compact, transactions, onChange, onAll }: Props
           </thead>
           <tbody>
             {rows.map((item) => {
-              const tx = 'tx' in item
-              const done = tx || item.offset < data.queue.committed
-              const id = tx ? item.tx : item.id
-              const link =
-                tx && data.chainId === 11155111
-                  ? 'https://sepolia.etherscan.io/tx/' + item.tx
-                  : undefined
+              const job = 'id' in item
+              const done = !job || processed(item, data.queue)
               return (
-                <tr key={tx ? item.tx : item.offset}>
+                <tr key={job ? item.id : 'tx' in item ? item.tx : item.pair}>
                   <td>
-                    <div className="flex items-center gap-2.5 font-semibold">
+                    <button
+                      className="pair-link flex items-center gap-2.5 font-semibold"
+                      aria-label={'View ' + item.pair + ' price record'}
+                      onClick={() => onRecord(item.pair)}
+                    >
                       <Coin pair={item.pair} small />
                       {item.pair}
-                    </div>
+                    </button>
                   </td>
                   <td>
-                    <Identifier value={id} link={link} />
+                    {job ? (
+                      <Identifier value={item.id} onOpen={() => onRequest?.(item)} />
+                    ) : 'tx' in item ? (
+                      <Identifier
+                        value={item.tx}
+                        link={data.chainId === 11155111 ? sepoliaExplorer + '/tx/' + item.tx : undefined}
+                      />
+                    ) : (
+                      <button className="link" onClick={() => onRecord(item.pair)}>
+                        {item.count} {item.count === 1 ? 'update' : 'updates'} <ArrowRight size={14} />
+                      </button>
+                    )}
                   </td>
                   <td>
-                    {tx ? (
+                    {!job ? (
                       dollars(item.value)
                     ) : (
                       <>
@@ -125,7 +181,7 @@ export function Activity({ data, compact, transactions, onChange, onAll }: Props
                   <td>
                     <span className={'badge ' + (done ? 'ok' : 'waiting')}>
                       <i />
-                      {tx ? 'Mined' : done ? 'Processed' : 'Queued'}
+                      {showRecords ? 'Recorded' : !job ? 'Mined' : done ? 'Processed' : 'Queued'}
                     </span>
                   </td>
                   <td>{stamp(item.timestamp)}</td>
@@ -139,20 +195,12 @@ export function Activity({ data, compact, transactions, onChange, onAll }: Props
             {search
               ? 'No matching activity.'
               : transactions
-                ? 'No price submissions in the recent blocks.'
+                ? 'No prices recorded on this contract yet.'
                 : 'No requests on the topic yet.'}
           </p>
         )}
       </div>
-      {!compact && (
-        <p className="footnote">
-          {transactions
-            ? 'Up to 20 PriceSubmitted events from the latest ' +
-              (data.chainId === 31337 ? '500' : '10') +
-              ' blocks.'
-            : 'Latest 20 jobs. Processed means the worker committed the Kafka offset. A cache hit can complete a job without a new transaction.'}
-        </p>
-      )}
+      {note && <p className="footnote">{note}</p>}
     </section>
   )
 }

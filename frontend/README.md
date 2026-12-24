@@ -15,10 +15,12 @@ Open the local URL printed by Vite. The development server forwards `/api` to th
 
 ## Try it
 
-1. Open a pipeline stage to see where its numbers come from.
-2. Select **Request price**. Choose ETH/USD and enter the demo password. The monitor checks it on the server.
-3. Wait for the worker to process the job. Check the **On-chain** tab for a mined price update.
-4. Request ETH/USD again within 60 seconds. Compare the requests with the events. The cache can save a second transaction.
+1. Select **View record** on ETH/USD. The sample price stays fixed. Check the timestamp and update count to see when the contract changed.
+2. Open a **Request ID** to see when Kafka accepted the job and whether the worker processed it. You can explore existing requests without a password.
+3. To try a new request, select **Request price**, choose ETH/USD and enter the demo password. The monitor checks it on the server.
+4. Request ETH/USD again within 60 seconds. Compare **Requests** with **On-chain**. Redis can save a second transaction.
+
+The monitor shows up to 20 events from the latest 10 Sepolia blocks or 500 local blocks. When there are no recent events, **On-chain** shows the latest stored price and update count for each recorded pair.
 
 The two lists have different identifiers. An event does not include a Kafka job ID, so the UI never claims an exact match between the two.
 
@@ -34,6 +36,7 @@ The browser saves its last successful public snapshot. If the monitor stops resp
 - [main.tsx](src/main.tsx) displays feeds and the contract.
 - [Pipeline.tsx](src/Pipeline.tsx) explains the five stages.
 - [Activity.tsx](src/Activity.tsx) shows job offsets and transaction hashes.
-- [Modal.tsx](src/Modal.tsx) handles the password form and confirmation.
+- [Modal.tsx](src/Modal.tsx) handles the password form.
+- [Records.tsx](src/Records.tsx) displays price records and request progress.
 
 Run `npm run build` to type-check and build the production bundle.
