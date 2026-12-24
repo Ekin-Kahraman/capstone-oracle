@@ -1,8 +1,10 @@
 # Capstone Oracle
 
-A Go service takes a request for an asset pair and submits a simulated price
-to a Solidity contract on Anvil, a local Ethereum network. The caller chooses
-the pair. The worker supplies the price.
+**[Open the live demo](https://capstone-oracle-omega.vercel.app/)** · [View the contract on Sepolia Etherscan](https://sepolia.etherscan.io/address/0x09De01d6b44576386F3DEF7207478F268878e1c1)
+
+Capstone Oracle records simulated prices for ETH/USD, BTC/USD and SOL/USD
+in a Solidity contract. The live demo runs on Ethereum Sepolia. The local
+setup uses Anvil.
 
 The dashboard shows the latest contract prices, Kafka requests, Redis expiry
 times and mined transactions. Anyone can browse. Submitting through the
@@ -13,7 +15,7 @@ dashboard requires the demo password. No browser wallet is needed.
 ## How a request works
 
 ```text
-POST /oracle/request → Go API → Kafka → Go worker → OracleConsumer on Anvil
+POST /oracle/request → Go API → Kafka → Go worker → OracleConsumer
                                          ↕
                                        Redis
 ```
