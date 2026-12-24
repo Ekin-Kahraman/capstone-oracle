@@ -43,7 +43,7 @@ func (o *observer) queue(ctx context.Context) (queueState, error) {
 	if err != nil || len(group.Groups) != 1 || group.Groups[0].Error != nil {
 		return q, errors.New("consumer group unavailable")
 	}
-	q.Workers = len(group.Groups[0].Members)
+	q.Workers = assignedWorkers(group.Groups[0], o.topic)
 	committed, err := o.kafka.OffsetFetch(ctx, &kafka.OffsetFetchRequest{
 		GroupID: o.group, Topics: map[string][]int{o.topic: {0}},
 	})
@@ -86,4 +86,18 @@ func (o *observer) queue(ctx context.Context) (queueState, error) {
 	}
 	slices.Reverse(q.Jobs)
 	return q, nil
+}
+
+// A member can join the group before it has any work assigned to it.
+func assignedWorkers(group kafka.DescribeGroupsResponseGroup, topic string) int {
+	workers := 0
+	for _, member := range group.Members {
+		for _, assignment := range member.MemberAssignments.Topics {
+			if assignment.Topic == topic && slices.Contains(assignment.Partitions, 0) {
+				workers++
+				break
+			}
+		}
+	}
+	return workers
 }

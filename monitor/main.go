@@ -20,6 +20,14 @@ import (
 )
 
 func main() {
+	brokers := strings.Split(cmp.Or(os.Getenv("KAFKA_BROKERS"), "localhost:9092"), ",")
+	topic := cmp.Or(os.Getenv("KAFKA_TOPIC"), "price-requests")
+	if len(os.Args) == 2 && os.Args[1] == "init-topic" {
+		if err := prepareTopic(brokers[0], topic); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	rpc := os.Getenv("RPC_URL")
 	address := os.Getenv("CONTRACT_ADDRESS")
 	if rpc == "" || !common.IsHexAddress(address) {
@@ -40,12 +48,11 @@ func main() {
 		Password: os.Getenv("REDIS_PASSWORD"),
 	})
 	defer cache.Close()
-	brokers := strings.Split(cmp.Or(os.Getenv("KAFKA_BROKERS"), "localhost:9092"), ",")
 	source := observer{
 		eth: eth, contract: contract, address: common.HexToAddress(address).Hex(),
 		redis: cache,
 		kafka: &kafka.Client{Addr: kafka.TCP(brokers...), Timeout: 3 * time.Second},
-		topic: cmp.Or(os.Getenv("KAFKA_TOPIC"), "price-requests"),
+		topic: topic,
 		group: cmp.Or(os.Getenv("KAFKA_GROUP_ID"), "oracle-workers"),
 	}
 	api := server{
