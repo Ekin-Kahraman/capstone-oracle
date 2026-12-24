@@ -1,0 +1,126 @@
+# Local development only. Anvil's default accounts are public test wallets.
+services:
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:latest
+    entrypoint: ["anvil"]
+    command:
+      - --host
+      - 0.0.0.0
+      - --quiet
+      - --config-out
+      - /home/foundry/anvil.json
+      - --state
+      - /home/foundry/chain.json
+      - --state-interval
+      - "5"
+    ports:
+      - "127.0.0.1:${ANVIL_PORT:-8545}:8545"
+    volumes:
+      - anvil-data:/home/foundry
+    healthcheck:
+      test: ["CMD", "cast", "chain-id", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  deploy:
+    image: ghcr.io/foundry-rs/foundry:latest
+    depends_on:
+      anvil:
+        condition: service_healthy
+    volumes:
+      - ./contracts/src:/src:ro
+    environment:
+      ETH_RPC_URL: http://anvil:8545
+      CONTRACT_ADDRESS: &contract-address ${CONTRACT_ADDRESS:-${ORACLE_CONSUMER_ADDRESS:-0x5FbDB2315678afecb367f032d93F642f64180aa3}}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ "$$(cast code "$$CONTRACT_ADDRESS")" = "0x" ]; then
+          mkdir -p /tmp/project/src
+          cd /tmp/project
+          cp /src/OracleConsumer.sol src/
+          forge create src/OracleConsumer.sol:OracleConsumer --broadcast --unlocked \
+            --from 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+        fi
+        cast call "$$CONTRACT_ADDRESS" 'owner()(address)'
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:4.1.2
+    ports:
+      - "127.0.0.1:9092:29092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      # The worker connects over the Compose network. Host clients use localhost.
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--list"]
+      interval: 20s
+      start_interval: 3s
+      start_period: 30s
+      timeout: 10s
+      retries: 5
+
+  topic:
+    image: apache/kafka:4.1.2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
+    command: ["--bootstrap-server", "kafka:9092", "--create", "--if-not-exists", "--topic", "price-requests", "--partitions", "1", "--replication-factor", "1"]
+
+  worker:
+    image: capstone-worker:latest
+    build: ./worker
+    pull_policy: never
+    depends_on:
+      deploy:
+        condition: service_completed_successfully
+      topic:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    environment:
+      RPC_URL: http://anvil:8545
+      CONTRACT_ADDRESS: *contract-address
+      PRIVATE_KEY: ${PRIVATE_KEY:-}
+      KAFKA_BROKERS: kafka:9092
+      REDIS_ADDR: redis:6379
+    volumes:
+      - anvil-data:/anvil:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ -z "$$PRIVATE_KEY" ]; then
+          export PRIVATE_KEY="$$(awk -F'"' '/"private_keys"/ { getline; print $$2; exit }' /anvil/anvil.json)"
+        fi
+        exec /usr/local/bin/worker
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  anvil-data:
+  kafka-data:

@@ -1,0 +1,25 @@
+# Local settings and keys
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Foundry build and deployment files
+/contracts/cache/
+/contracts/out/
+/contracts/broadcast/
+/contracts/.logs/
+/contracts/.ignore/
+
+# Go binaries and test output
+/worker/bin/
+/worker/worker
+/worker/test-submit
+*.test
+coverage.out
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store

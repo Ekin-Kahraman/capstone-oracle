@@ -1,0 +1,13 @@
+# Keep local settings and keys out of the build context.
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+
+# The image builds its own binary.
+bin/
+worker
+test-submit
+*.test
+coverage.out
+.DS_Store
