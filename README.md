@@ -1,8 +1,8 @@
-# Capstone Oracle
+# Ethereum Price Oracle
 
 **[Open the live demo](https://capstone-oracle-omega.vercel.app/)**
 
-Capstone Oracle is a Go service that writes simulated ETH/USD, BTC/USD and
+Ethereum Price Oracle is a Go service that writes simulated ETH/USD, BTC/USD and
 SOL/USD prices to a Solidity contract on Ethereum Sepolia. Browse without
 a wallet or use the demo password to request an update.
 
@@ -10,7 +10,7 @@ a wallet or use the demo password to request an update.
 ETH/USD requests five seconds apart. It wrote the first price to the contract
 and used Redis to skip the second write.
 
-![Local dashboard showing the five pipeline stages and two ETH/USD requests five seconds apart](docs/capstone-oracle.png)
+![Ethereum Price Oracle dashboard showing the five pipeline stages and the selected request](docs/ethereum-price-oracle.png)
 
 ## Follow a request
 

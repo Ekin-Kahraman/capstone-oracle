@@ -1,4 +1,4 @@
-# Capstone Oracle hosting plan
+# Ethereum Price Oracle hosting plan
 
 The Docker image runs the existing Go worker and the monitor together. Kafka
 and Redis run separately. This is a single-instance testnet demo. The local

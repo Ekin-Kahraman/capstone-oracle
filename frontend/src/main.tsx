@@ -83,7 +83,7 @@ function App() {
         <div className="wrap toolbar">
           <a className="brand" href="#overview">
             <img src="/mark.svg" width="33" height="33" alt="" />
-            Capstone Oracle
+            Ethereum Price Oracle
           </a>
           <nav>
             {pages.map((name) => {
@@ -313,7 +313,7 @@ function App() {
         )}
       </main>
       <footer className="wrap">
-        <span>Capstone Oracle</span>
+        <span>Ethereum Price Oracle</span>
         <span>Local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
       </footer>
     </>

@@ -1,5 +1,5 @@
 {
-  "name": "capstone-oracle",
+  "name": "ethereum-price-oracle",
   "private": true,
   "version": "0.1.0",
   "type": "module",

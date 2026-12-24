@@ -1,4 +1,4 @@
-# Capstone Oracle monitor
+# Ethereum Price Oracle monitor
 
 The monitor exposes a public snapshot and checks the demo password before forwarding a request. It never needs a wallet or a signing key.
 

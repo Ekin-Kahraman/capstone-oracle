@@ -1,4 +1,4 @@
-# Capstone Oracle dashboard
+# Ethereum Price Oracle dashboard
 
 This is a React and TypeScript interface for the [Go monitor](../monitor/README.md). It uses three real sources of information. The worker supplies simulated prices, Kafka records the requests, and the contract records mined updates. Redis shows how long each cached pair has left.
 

@@ -1,4 +1,4 @@
-# Reviewing Capstone Oracle
+# Reviewing Ethereum Price Oracle
 
 Each branch starts from the one above it. The first comparison starts at
 `main`, which holds the original working project. The `demo` branch shows the
