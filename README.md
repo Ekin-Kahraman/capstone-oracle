@@ -1,48 +1,88 @@
-# Ethereum price oracle
+# Ethereum Price Oracle
 
-A Go service takes a request for an asset pair and submits a simulated price
-to a Solidity contract on Anvil, a local Ethereum network. The caller chooses
-the pair. The worker supplies the price.
+**[Open the live demo](https://capstone-oracle-omega.vercel.app/)**
 
-## How a request works
+Ethereum Price Oracle is a Go service that writes simulated ETH/USD, BTC/USD and
+SOL/USD prices to a Solidity contract on Ethereum Sepolia. Browse without
+a wallet or use the demo password to request an update.
 
-```text
-POST /oracle/request → Go API → Kafka → Go worker → OracleConsumer on Anvil
-                                         ↕
-                                       Redis
-```
+**Two requests, one transaction.** In a local test, the worker processed two
+ETH/USD requests five seconds apart. It wrote the first price to the contract
+and used Redis to skip the second write.
 
-The API and worker run in one Go process. Follow an `ETH/USD` request through it.
+![Ethereum Price Oracle dashboard showing the five pipeline stages and the selected request](docs/ethereum-price-oracle.png)
 
-1. The [API](worker/cmd/worker/api.go) checks the pair and sends a job to the
-   `price-requests` topic. It allows 10 requests per second per IP, with a burst of 20.
-2. The [worker](worker/cmd/worker/main.go) reads the job from Kafka and checks
-   Redis. If the pair was updated less than 60 seconds ago, it skips the write.
-3. Otherwise the worker takes the simulated price of $3,500 and multiplies it
-   by 100,000,000. The contract stores integers, so this keeps eight decimal places.
-4. The [Go client](worker/internal/chain/client.go) signs and sends the transaction.
-   The worker caches the price and logs the transaction hash.
-5. [OracleConsumer](contracts/src/OracleConsumer.sol) checks the submitter and
-   price, updates the latest entry, appends to the history and emits `PriceSubmitted`.
+## Follow a request
+
+The [React and TypeScript dashboard](frontend/README.md) runs on Vercel.
+Railway hosts the Go monitor and worker together, with Kafka and Redis
+as private services.
+
+| Step | What happens for ETH/USD |
+| --- | --- |
+| 1. [Monitor](monitor/server.go) | Checks the password and rate limits before forwarding the pair to the private API. |
+| 2. [Go API](worker/cmd/worker/api.go) | Validates the pair, publishes a job to Kafka and returns `202 Accepted` with a request ID. |
+| 3. [Worker](worker/cmd/worker/main.go) | Reads the job from Kafka. If the Redis entry is under 60 seconds old, processing ends here. |
+| 4. [Chain client](worker/internal/chain/client.go) | Signs and sends a transaction with the sample price of $3,500, stored as `350000000000` to preserve eight decimal places. |
+| 5. [OracleConsumer](contracts/src/OracleConsumer.sol) | Validates the sender and price, updates the price history and emits `PriceSubmitted`. |
+
+## What the dashboard verifies
+
+- **Processed** means the worker committed the Kafka offset. This includes cache hits.
+- **Mined** means the [monitor](monitor/observer.go) found a `PriceSubmitted`
+  event. The **On-chain** tab covers the latest ten Sepolia blocks.
+- **Price feeds** show the latest contract values. Since sample prices are fixed,
+  check the timestamp and **Smart contract → View contract details and history**
+  to see new writes.
+
+The dashboard lists requests and transactions separately because contract
+events omit the Kafka request ID. Offline, it shows the last saved snapshot
+and reconnects automatically.
+
+## Design trade-offs
+
+- **Delivery.** The API responds once Kafka accepts the job. If the worker
+  stops after sending a transaction but before committing the offset, Kafka
+  can deliver the same job again. The [retry policy](worker/internal/retry/retry.go)
+  allows five attempts in total, so a lost response can lead to a duplicate write.
+- **Confirmation.** The worker caches the price when it receives a transaction
+  hash. If that transaction fails, Redis may prevent a fresh write for up to
+  a minute. Checking the receipt before caching would close this gap.
 
 ## Run locally
 
-Start Docker with [Compose](https://docs.docker.com/compose/gettingstarted/)
-and install [Foundry](https://getfoundry.sh/). Run these commands from the
-project root. The [Git submodule](https://git-scm.com/docs/gitsubmodules)
-provides the Solidity testing library.
+Use Docker with [Compose](https://docs.docker.com/compose/gettingstarted/),
+[Foundry](https://getfoundry.sh/), [Go 1.27.5](worker/go.mod) and Node.js 24.
+Start each terminal in the repository root.
+
+**1. Start the stack.** The script deploys to Anvil with a local test account,
+saves the address in `worker/.env` and starts the worker.
 
 ```bash
 git submodule update --init --recursive
 ./scripts/deploy-local.sh
 ```
 
-The script starts Anvil, Redis and Kafka, deploys a fresh contract, writes its
-address to `worker/.env` and starts the worker. Leave this terminal open for logs.
-Use the default local test account. Keep personal wallet keys out of this demo.
+**2. Start the monitor.** Set [`DEMO_PASSWORD`](monitor/README.md) first to enable
+dashboard submissions. Otherwise the dashboard is read-only.
 
-In another terminal, request a price. The available pairs are `ETH/USD`,
-`BTC/USD` and `SOL/USD`.
+```bash
+./monitor/run-local.sh
+```
+
+**3. Start the dashboard** and open the URL printed by Vite.
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+<details>
+<summary>Reproduce the cache test with the local API</summary>
+
+Once ETH/USD is uncached, send this request twice within 60 seconds. Wait for
+the first submission in the worker logs before sending the second.
 
 ```bash
 curl -i http://localhost:8080/oracle/request \
@@ -50,9 +90,7 @@ curl -i http://localhost:8080/oracle/request \
   -d '{"pair":"ETH/USD"}'
 ```
 
-`202 Accepted` means the API accepted the job. Wait for `submitted: pair=ETH/USD`
-in the worker logs, then read the contract. Use the RPC URL printed by the script
-if your Anvil port differs from the default below.
+After each request, read the contract using the Anvil port printed by the script.
 
 ```bash
 address=$(grep '^CONTRACT_ADDRESS=' worker/.env | cut -d= -f2)
@@ -60,35 +98,26 @@ cast call "$address" 'getLatestPrice(string)(int256,uint256)' 'ETH/USD' \
   --rpc-url http://127.0.0.1:8545
 ```
 
-Expect `350000000000` and a Unix timestamp. Send the same request again within
-60 seconds. The API accepts another job, but the cached price saves a second
-transaction. The timestamp stays the same.
+Expect the same price and timestamp on both reads. Compare **Requests** and
+**On-chain** for two jobs and one new entry. Keep port 8080 local. The
+[hosted setup](hosting/README.md) exposes only the monitor.
 
-To stop the stack, press Ctrl+C in the first terminal and run `docker compose down`.
-If you use the Compose command bundled with Colima, run `colima ssh -- docker compose down`.
+</details>
+
+Stop the running commands with Ctrl+C, then run `docker compose down`.
+For Colima's bundled Compose, use `colima ssh -- docker compose down`.
 
 ## Tests
 
-Keep Redis running on port 6379 for the cache test. It skips when Redis is
-unavailable. Use the Go version in [worker/go.mod](worker/go.mod).
+Keep Redis running on port 6379. The cache test skips if Redis is unavailable.
 
 ```bash
 (cd contracts && forge test -vv)
 (cd worker && go vet ./... && go test -v ./...)
+(cd monitor && go vet ./... && go test -race ./...)
+(cd frontend && npm ci && npm test && npm run build)
 ```
 
-[CI](.github/workflows/ci.yml) runs on pull requests and pushes to `main`.
-It runs the [Foundry tests](https://getfoundry.sh/forge/testing), reports coverage,
-checks the Go module and runs the Go tests with Redis. Both jobs must pass before
-the Docker image builds.
-
-## Design trade-offs
-
-- **Kafka** lets the API return while the worker handles the transaction. The
-  consumer commits a valid job after processing it. A restart before that commit
-  can cause the same job to run again.
-- **Redis** reduces repeated writes. Two workers could still read an empty cache
-  at the same time and both submit a price.
-- **Retries** give a failed submission up to five attempts. The worker currently
-  caches the price as soon as it gets a transaction hash. A live service should
-  check the receipt and handle duplicate submissions before marking an update complete.
+GitHub Actions tests the [contract and worker](.github/workflows/ci.yml)
+and [dashboard and monitor](.github/workflows/dashboard.yml), then builds the
+Docker images on pull requests and pushes to `main`.
